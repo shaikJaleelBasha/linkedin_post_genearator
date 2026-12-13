@@ -1,0 +1,270 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BriefStatus {
+  draft
+  queued
+  generated
+  failed
+}
+
+enum ApprovalStatus {
+  pending_review
+  approved
+  rejected
+}
+
+enum PublishingStatus {
+  draft
+  scheduled
+  publishing
+  published
+  failed
+}
+
+enum ScheduleStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+enum LogLevel {
+  info
+  warning
+  error
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  hashedPassword String   @map("hashed_password")
+  fullName       String   @map("full_name")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  brandSettings      BrandSettings?
+  templates          ContentTemplate[]
+  briefs             ContentBrief[]
+  posts              GeneratedPost[]
+  images             GeneratedImage[]
+  pdfs               GeneratedPdf[]
+  schedules          ContentSchedule[]
+  publishingAccounts PublishingAccount[]
+
+  @@map("users")
+}
+
+model BrandSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique @map("user_id")
+  brandName          String   @default("GrowthOps Studio") @map("brand_name")
+  primaryColor       String   @default("#1d4ed8") @map("primary_color")
+  secondaryColor     String   @default("#0f172a") @map("secondary_color")
+  logoPath           String?  @map("logo_path")
+  defaultTone        String   @default("Professional, educational, engaging") @map("default_tone")
+  defaultCta         String   @default("What resonated most with your team this week?") @map("default_cta")
+  autoPublishEnabled Boolean  @default(false) @map("auto_publish_enabled")
+  safeTestMode       Boolean  @default(true) @map("safe_test_mode")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("brand_settings")
+}
+
+model ContentTemplate {
+  id                    String   @id @default(cuid())
+  userId                String?  @map("user_id")
+  name                  String
+  category              String
+  isSystem              Boolean  @default(false) @map("is_system")
+  contentStructure      String   @map("content_structure")
+  writingInstructions   String   @map("writing_instructions")
+  keywordPlacementRules String   @map("keyword_placement_rules")
+  hookStructure         String   @map("hook_structure")
+  ctaInstructions       String   @map("cta_instructions")
+  imageRequirements     String   @map("image_requirements")
+  hashtagRequirements   String   @map("hashtag_requirements")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user   User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  briefs ContentBrief[]
+  posts  GeneratedPost[]
+
+  @@map("content_templates")
+}
+
+model ContentBrief {
+  id                String      @id @default(cuid())
+  userId            String      @map("user_id")
+  templateId        String      @map("template_id")
+  topic             String
+  primaryKeywords   Json        @map("primary_keywords")
+  secondaryKeywords Json        @map("secondary_keywords")
+  targetAudience    String      @map("target_audience")
+  industry          String
+  objective         String
+  tone              String
+  cta               String
+  postCount         Int         @default(3) @map("post_count")
+  status            BriefStatus @default(generated)
+  createdAt         DateTime    @default(now()) @map("created_at")
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template ContentTemplate @relation(fields: [templateId], references: [id])
+  posts    GeneratedPost[]
+
+  @@map("content_briefs")
+}
+
+model GeneratedPost {
+  id                String           @id @default(cuid())
+  userId            String           @map("user_id")
+  briefId           String           @map("brief_id")
+  templateId        String           @map("template_id")
+  topic             String
+  keywords          Json
+  hook              String
+  body              String
+  cta               String
+  hashtags          Json
+  fullContent       String           @map("full_content")
+  readabilityScore  Int              @default(90) @map("readability_score")
+  keywordMatchScore Int              @default(90) @map("keyword_match_score")
+  approvalStatus    ApprovalStatus   @default(pending_review) @map("approval_status")
+  publishingStatus  PublishingStatus @default(draft) @map("publishing_status")
+  scheduledAt       DateTime?        @map("scheduled_at")
+  linkedinPostId    String?          @map("linkedin_post_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brief             ContentBrief        @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  template          ContentTemplate     @relation(fields: [templateId], references: [id])
+  images            GeneratedImage[]
+  pdfs              GeneratedPdf[]
+  schedule          ContentSchedule?
+  publishingHistory PublishingHistory[]
+
+  @@index([userId, approvalStatus])
+  @@index([publishingStatus, scheduledAt])
+  @@map("generated_posts")
+}
+
+model GeneratedImage {
+  id         String   @id @default(cuid())
+  postId     String   @map("post_id")
+  userId     String   @map("user_id")
+  prompt     String
+  style      String
+  format     String
+  filePath   String?  @map("file_path")
+  publicUrl  String   @map("public_url")
+  isSelected Boolean  @default(true) @map("is_selected")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  post GeneratedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("generated_images")
+}
+
+model GeneratedPdf {
+  id           String   @id @default(cuid())
+  postId       String   @map("post_id")
+  userId       String   @map("user_id")
+  documentType String   @map("document_type")
+  title        String
+  filePath     String?  @map("file_path")
+  publicUrl    String?  @map("public_url")
+  pageCount    Int      @default(4) @map("page_count")
+  metadataJson Json     @map("metadata_json")
+  isSelected   Boolean  @default(true) @map("is_selected")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  post GeneratedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("generated_pdfs")
+}
+
+model ContentSchedule {
+  id           String         @id @default(cuid())
+  userId       String         @map("user_id")
+  postId       String         @unique @map("post_id")
+  dayOfWeek    String         @map("day_of_week")
+  scheduledFor DateTime       @map("scheduled_for")
+  frequency    String         @default("weekly")
+  isPaused     Boolean        @default(false) @map("is_paused")
+  status       ScheduleStatus @default(queued)
+  retryCount   Int            @default(0) @map("retry_count")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post GeneratedPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("content_schedules")
+}
+
+model PublishingAccount {
+  id                    String    @id @default(cuid())
+  userId                String    @map("user_id")
+  provider              String    @default("linkedin")
+  linkedinMemberUrn     String    @map("linkedin_member_urn")
+  displayName           String    @map("display_name")
+  encryptedAccessToken  String    @map("encrypted_access_token")
+  encryptedRefreshToken String?   @map("encrypted_refresh_token")
+  tokenExpiresAt        DateTime? @map("token_expires_at")
+  scopes                String
+  isConnected           Boolean   @default(true) @map("is_connected")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  history PublishingHistory[]
+
+  @@map("publishing_accounts")
+}
+
+model PublishingHistory {
+  id              String   @id @default(cuid())
+  postId          String   @map("post_id")
+  accountId       String?  @map("account_id")
+  status          String
+  linkedinPostUrn String?  @map("linkedin_post_urn")
+  errorMessage    String?  @map("error_message")
+  requestPayload  Json?    @map("request_payload")
+  responsePayload Json?    @map("response_payload")
+  publishedAt     DateTime @default(now()) @map("published_at")
+
+  post    GeneratedPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account PublishingAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@map("publishing_history")
+}
+
+model AutomationLog {
+  id           String   @id @default(cuid())
+  workflowName String   @map("workflow_name")
+  executionId  String?  @map("execution_id")
+  entityType   String?  @map("entity_type")
+  entityId     String?  @map("entity_id")
+  level        LogLevel @default(info)
+  message      String
+  details      Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([workflowName, createdAt])
+  @@map("automation_logs")
+}
